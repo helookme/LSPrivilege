@@ -96,7 +96,22 @@ class LSPrivilegeViewModel(
             refreshSnapshot()
             applyRecommendedShizuku()
             maybeSuggestShizukuForW3()
+            maybeAutoRun()
         }
+    }
+
+    private var autoRunAttempted = false
+
+    /** 打开 App 后自动跑：内核受支持 + 有 profile 就直接开始 */
+    private fun maybeAutoRun() {
+        if (autoRunAttempted) return
+        val s = state.value
+        if (!s.kernelSupported) return
+        if (!s.executionHasProfile) return
+        if (s.supportState == SupportState.DIRTY_REBOOT_REQUIRED) return
+        if (s.shizukuEnabled && s.shizukuStatus != ShizukuStatus.READY) return
+        autoRunAttempted = true
+        runExploit()
     }
 
     private var recommendedShizukuApplied = false
