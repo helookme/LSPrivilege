@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import org.lsposed.lsprivilege.LSPrivilegeApplication
 import org.lsposed.lsprivilege.R
 import org.lsposed.lsprivilege.data.DfRootRunner
+import org.lsposed.lsprivilege.data.ManagerInstaller
 import org.lsposed.lsprivilege.data.profile.BackendCapabilities
 import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.FieldValue
@@ -103,6 +104,16 @@ class LSPrivilegeViewModel(
         }
     }
 
+    /** 没装 KernelSU 系管理器时，弹出内置 APK 的安装界面 */
+    private fun ensureManager(): Boolean {
+        val ctx = LSPrivilegeApplication.appCtx
+        if (ManagerInstaller.hasManager(ctx)) return true
+        appendLog("manager: none installed, launching bundled KernelSU installer")
+        runCatching { ManagerInstaller.startInstall(ctx) }
+            .onFailure { appendLog("manager: installer failed: $it") }
+        return false
+    }
+
     private var dfrootAttempted = false
 
     /** LSPrivilege 的 profile 不认这版内核时，试 DFRoot（DirtyFrag）那条路 */
@@ -110,6 +121,7 @@ class LSPrivilegeViewModel(
         if (dfrootAttempted) return
         if (state.value.kernelSupported) return
         dfrootAttempted = true
+        if (!ensureManager()) return
         val ctx = LSPrivilegeApplication.appCtx
         viewModelScope.launch(Dispatchers.IO) {
             val rc = runCatching {
@@ -133,6 +145,7 @@ class LSPrivilegeViewModel(
         if (s.supportState == SupportState.DIRTY_REBOOT_REQUIRED) return
         if (s.shizukuEnabled && s.shizukuStatus != ShizukuStatus.READY) return
         autoRunAttempted = true
+        if (!ensureManager()) return
         runExploit()
     }
 
