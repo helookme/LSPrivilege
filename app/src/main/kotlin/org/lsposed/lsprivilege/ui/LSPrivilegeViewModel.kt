@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import org.lsposed.lsprivilege.LSPrivilegeApplication
 import org.lsposed.lsprivilege.R
+import org.lsposed.lsprivilege.data.DfRootRunner
 import org.lsposed.lsprivilege.data.profile.BackendCapabilities
 import org.lsposed.lsprivilege.domain.model.CpuPair
 import org.lsposed.lsprivilege.domain.model.FieldValue
@@ -97,6 +99,26 @@ class LSPrivilegeViewModel(
             applyRecommendedShizuku()
             maybeSuggestShizukuForW3()
             maybeAutoRun()
+            maybeRunDfRoot()
+        }
+    }
+
+    private var dfrootAttempted = false
+
+    /** LSPrivilege 的 profile 不认这版内核时，试 DFRoot（DirtyFrag）那条路 */
+    private fun maybeRunDfRoot() {
+        if (dfrootAttempted) return
+        if (state.value.kernelSupported) return
+        dfrootAttempted = true
+        val ctx = LSPrivilegeApplication.appCtx
+        viewModelScope.launch(Dispatchers.IO) {
+            val rc = runCatching {
+                DfRootRunner.run(ctx) { line -> appendLog(line) }
+            }.getOrElse { e ->
+                appendLog("dfroot: exception $e")
+                -1
+            }
+            appendLog("result: dfroot exit code=$rc")
         }
     }
 

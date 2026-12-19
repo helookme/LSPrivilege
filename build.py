@@ -186,6 +186,41 @@ def run_checked(cmd: list[str], *, cwd: Path = ROOT, env: dict[str, str] | None 
     return proc.returncode, proc.stdout
 
 
+DFROOT_JNI = ROOT / "dfroot" / "jni"
+
+
+def build_dfroot_native(ndk: Path, api: str) -> None:
+    """Compile DFRoot payload (a second temp-root path) and stage it."""
+    clang = str(ndk_tool(ndk, "clang"))
+    target_flag = f"--target=aarch64-linux-android{api}"
+    out_dir = BUILD_DIR / "dfroot"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    jni = DFROOT_JNI
+
+    if not jni.is_dir():
+        return
+
+    splice = jni / "splicehelper"
+    run([clang, target_flag, "splicehelper.c", "-o", str(splice),
+         "-nodefaultlibs", "-nostartfiles", "-ffreestanding", "-static"], cwd=jni)
+
+    dfroot_bin = out_dir / "libdfroot.so"
+    run([clang, target_flag, "-I.", "-fno-stack-protector", "-fomit-frame-pointer",
+         "exp.c", "elf_parser.c", "libcxx.S", "-o", str(dfroot_bin),
+         "-llog", "-Wl,-z,max-page-size=16384"], cwd=jni)
+
+    boot_bin = out_dir / "libbootstrap.so"
+    run([clang, target_flag, "bootstrap.c", "-o", str(boot_bin),
+         "-Wl,-z,max-page-size=16384"], cwd=jni)
+
+    JNILIBS_ARM64.mkdir(parents=True, exist_ok=True)
+    strip = ndk_tool(ndk, "llvm-strip")
+    for name, src in (("libdfroot.so", dfroot_bin), ("libbootstrap.so", boot_bin)):
+        dst = JNILIBS_ARM64 / name
+        shutil.copy2(src, dst)
+        run([str(strip), "--strip-all", str(dst)])
+
+
 def cmd_native(args: argparse.Namespace) -> None:
     props = read_local_properties()
     ndk, _ = resolve_ndk(props, required=True)
@@ -250,6 +285,8 @@ def cmd_native(args: argparse.Namespace) -> None:
         shutil.copy2(built, staged)
         strip = ndk_tool(ndk, "llvm-strip")
         run([str(strip), "--strip-all", str(staged)])
+
+    build_dfroot_native(ndk, api)
 
 
 def cmd_extract(args: argparse.Namespace) -> None:
