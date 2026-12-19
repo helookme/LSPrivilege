@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import java.io.OutputStream
 
 /** 内置 KernelSU 管理器 APK（assets/ksu_manager.apk）的安装引导。 */
 object ManagerInstaller {
@@ -23,14 +24,20 @@ object ManagerInstaller {
         val installer = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         val id = installer.createSession(params)
-        installer.openSession(id).use { session ->
-            ctx.assets.open(ASSET_NAME).use { input ->
-                session.openOutputStream().use { out -> input.copyTo(out) }
+        val session: PackageInstaller.Session = installer.openSession(id)
+        try {
+            val out: OutputStream = session.openOutputStream()
+            try {
+                ctx.assets.open(ASSET_NAME).use { input -> input.copyTo(out) }
+            } finally {
+                out.close()
             }
             val intent = Intent(ACTION_INSTALL_RESULT).setPackage(ctx.packageName)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             val pending = PendingIntent.getBroadcast(ctx, id, intent, flags)
             session.commit(pending.intentSender)
+        } finally {
+            session.close()
         }
     }
 }
